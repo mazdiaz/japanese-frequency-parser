@@ -29,3 +29,9 @@ integration-output/
 tests/integration-output/
 data/integration-*
 final-fix-2-report.md
+
+# Root-level personal simple-mining inputs and outputs
+/known_words/
+/words_to_mine/
+/migaku_known_words*.txt
+/words_to_mine*.txt

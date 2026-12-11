@@ -17,6 +17,7 @@ from japanese_frequency.tools import (
     lookup_japanese_frequency,
     mark_japanese_word_known,
     recommend_japanese_media_word,
+    prioritize_japanese_word_file,
     record_japanese_encounter,
     set_japanese_word_anki_status,
 )
@@ -29,6 +30,7 @@ class ToolTests(unittest.TestCase):
         self.db_path = self.root / "frequency.db"
         self.migaku_path = self.root / "known.txt"
         self.media_path = self.root / "media.csv"
+        self.words_path = self.root / "words.txt"
         self.migaku_path.write_text("読む\n", encoding="utf-8")
         self.media_path.write_text(
             "Word,ReadingKana,Occurences\n"
@@ -43,6 +45,12 @@ class ToolTests(unittest.TestCase):
                 "INSERT INTO frequency(word, reading, source, rank) "
                 "VALUES (?, ?, 'jpdb', ?)",
                 (("読む", "よむ", 312), ("開く", "あく", 10), ("開く", "ひらく", 20)),
+            )
+            connection.execute(
+                "INSERT INTO source_metadata(source, version, filename, imported_at, "
+                "source_row_count, entry_count, sha256, notes) "
+                "VALUES ('jpdb', 'test', 'jpdb.tsv', '2026-08-25T00:00:00Z', 3, 3, ?, 'test')",
+                ("0" * 64,),
             )
             connection.commit()
 
@@ -106,6 +114,32 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(response["error"]["type"], "ambiguous_reading")
         self.assertTrue(response["error"]["message"])
         self.assertEqual(response["error"]["matches"], ["あく", "ひらく"])
+
+    def test_priority_tool_uses_stable_envelope_and_stays_silent(self):
+        self.words_path.write_text("読む\n開く\n", encoding="utf-8")
+        imported = import_migaku_known_vocabulary(
+            self.migaku_path, db_path=self.db_path
+        )
+        response = prioritize_japanese_word_file(
+            self.words_path, db_path=self.db_path
+        )
+
+        self.assertEqual(set(imported), {"ok", "result"})
+        self.assertEqual(set(response), {"ok", "result"})
+        self.assertEqual(
+            [candidate["word"] for candidate in response["result"]["candidates"]],
+            ["開く"],
+        )
+
+    def test_priority_tool_reports_missing_migaku_snapshot_without_printing(self):
+        self.words_path.write_text("読む\n", encoding="utf-8")
+        response = prioritize_japanese_word_file(
+            self.words_path, db_path=self.db_path
+        )
+
+        self.assertEqual(set(response), {"ok", "error"})
+        self.assertEqual(response["error"]["type"], "migaku_snapshot_missing")
+        self.assertIn("import-known", response["error"]["message"])
 
     def test_import_errors_use_exact_safe_failure_envelopes(self):
         missing = self.root / "missing.txt"

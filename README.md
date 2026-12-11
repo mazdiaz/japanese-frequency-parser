@@ -46,6 +46,41 @@ import failure for any requested source is fatal and returns a nonzero exit
 status. Downloads use unique same-directory files ending in `.part`, verify pinned SHA-256
 checksums, then atomically replace the final source file.
 
+## Simple Mining Workflow
+
+Use this path when you have a spelling-only word list and want Migaku-known
+spellings removed before ranking unknowns by local corpus commonness.
+
+Import required local corpus data and refresh current Migaku spellings:
+
+```console
+python setup_database.py --with-bccwj
+python -m japanese_frequency import-known migaku_known_words.txt
+```
+
+Rank words from current media:
+
+```console
+python -m japanese_frequency mine-file words_to_mine.txt
+```
+
+This produces `words_to_mine_priority.txt`, containing only normalized unique
+spellings, one per line, highest priority first. For top 100 plus diagnostic
+evidence:
+
+```console
+python -m japanese_frequency mine-file words_to_mine.txt --limit 100 --report reports\priority_report.csv
+```
+
+Migaku filtering is exact spelling-level filtering. Multiple corpus readings
+produce one spelling output, using best JPDB and BCCWJ rank for that spelling.
+JPDB is primary with 70% default weight; BCCWJ is secondary with 30% when
+installed. Missing BCCWJ renormalizes to JPDB-only. Words absent from both
+corpora remain at bottom. Scores are project heuristics, not probabilities or
+official corpus scores. TXT output contains no scores, readings, headers, or
+explanations. After setup/import, this workflow uses no network and does not
+mutate SQLite.
+
 ## Pinned Sources
 
 ### JPDB v2.2
@@ -155,7 +190,8 @@ Other wrappers are `get_japanese_word_profile`,
 `record_japanese_encounter`, `mark_japanese_word_known`, and
 `set_japanese_word_anki_status`. Mining wrappers are
 `import_migaku_known_vocabulary`, `import_japanese_media_vocabulary`,
-`analyze_japanese_media`, and `recommend_japanese_media_word`. Every wrapper
+`analyze_japanese_media`, `recommend_japanese_media_word`, and
+`prioritize_japanese_word_file`. Every wrapper
 returns either `{"ok": true, "result": {...}}` or
 `{"ok": false, "error": {...}}` and remains silent/offline.
 

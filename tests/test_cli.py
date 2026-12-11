@@ -20,6 +20,9 @@ class CliTests(unittest.TestCase):
         self.media_txt = self.root / "作品.txt"
         self.media_csv = self.root / "作品.csv"
         self.report = self.root / "報告" / "分析.csv"
+        self.words_path = self.root / "words_to_mine.txt"
+        self.priority_output = self.root / "words_to_mine_priority.txt"
+        self.priority_report = self.root / "priority_report.csv"
         self.migaku_path.write_text("読む\n", encoding="utf-8")
         self.media_txt.write_text("fallback\n", encoding="utf-8")
         self.media_csv.write_text(
@@ -35,6 +38,12 @@ class CliTests(unittest.TestCase):
                 "INSERT INTO frequency(word, reading, source, rank) "
                 "VALUES (?, ?, 'jpdb', ?)",
                 (("読む", "よむ", 312), ("開く", "あく", 10), ("開く", "ひらく", 20)),
+            )
+            connection.execute(
+                "INSERT INTO source_metadata(source, version, filename, imported_at, "
+                "source_row_count, entry_count, sha256, notes) "
+                "VALUES ('jpdb', 'test', 'jpdb.tsv', '2026-08-25T00:00:00Z', 3, 3, ?, 'test')",
+                ("0" * 64,),
             )
             connection.commit()
 
@@ -130,6 +139,78 @@ class CliTests(unittest.TestCase):
         self.assertEqual(
             payload["report"]["row_count"], payload["summary"]["returned_candidates"]
         )
+
+    def test_mine_file_cli_writes_default_priority_txt_and_summary(self):
+        self.words_path.write_text("読む\n開く\n未知語\n", encoding="utf-8")
+
+        imported = self.run_cli("import-known", str(self.migaku_path))
+        result = self.run_cli("mine-file", str(self.words_path))
+
+        self.assertEqual(imported.returncode, 0, imported.stderr)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        payload = self.payload(result)
+        self.assertEqual(payload["input_path"], str(self.words_path))
+        self.assertEqual(payload["output_path"], str(self.priority_output))
+        self.assertIsNone(payload["report_path"])
+        self.assertEqual(payload["source_rows"], 3)
+        self.assertEqual(payload["unique_words"], 3)
+        self.assertEqual(payload["migaku_known_filtered"], 1)
+        self.assertEqual(payload["unknown_candidates"], 2)
+        self.assertEqual(payload["written_words"], 2)
+        self.assertEqual(payload["corpus_absent"], 1)
+        self.assertEqual(payload["frequency_sources"], {"jpdb": True, "bccwj": False})
+        self.assertEqual(
+            self.priority_output.read_text(encoding="utf-8"), "開く\n未知語\n"
+        )
+
+    def test_mine_file_cli_supports_report_limit_and_explicit_overwrite(self):
+        self.words_path.write_text("読む\n開く\n未知語\n", encoding="utf-8")
+        self.run_cli("import-known", str(self.migaku_path))
+
+        result = self.run_cli(
+            "mine-file",
+            str(self.words_path),
+            "--output",
+            str(self.priority_output),
+            "--report",
+            str(self.priority_report),
+            "--limit",
+            "1",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        payload = self.payload(result)
+        self.assertEqual(payload["written_words"], 1)
+        self.assertEqual(payload["report_path"], str(self.priority_report))
+        self.assertEqual(self.priority_output.read_text(encoding="utf-8"), "開く\n")
+        self.assertTrue(self.priority_report.exists())
+
+        rejected = self.run_cli("mine-file", str(self.words_path))
+        self.assertNotEqual(rejected.returncode, 0)
+        self.assertEqual(self.payload(rejected)["error"]["type"], "source_format_error")
+
+        overwritten = self.run_cli(
+            "mine-file", str(self.words_path), "--overwrite", "--limit", "0"
+        )
+        self.assertEqual(overwritten.returncode, 0, overwritten.stderr)
+        self.assertEqual(self.priority_output.read_text(encoding="utf-8"), "")
+
+    def test_mine_file_cli_rejects_same_output_and_report_path(self):
+        self.words_path.write_text("読む\n開く\n", encoding="utf-8")
+        self.run_cli("import-known", str(self.migaku_path))
+        same_path = self.root / "same-output"
+
+        result = self.run_cli(
+            "mine-file",
+            str(self.words_path),
+            "--output",
+            str(same_path),
+            "--report",
+            str(same_path),
+        )
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.payload(result)["error"]["type"], "source_format_error")
+        self.assertFalse(same_path.exists())
 
     def test_recommend_media_context_flags_parse_true_and_false(self):
         self.run_cli(

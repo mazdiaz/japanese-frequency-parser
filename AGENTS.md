@@ -4,9 +4,10 @@
 
 This repository provides offline Japanese frequency lookup, private vocabulary
 state, Migaku known-spelling import, media vocabulary import, bulk mining
-analysis, and contextual recommendations. Use it to present evidence for user
-decisions. It does not replace language judgment, choose cards autonomously, or
-sync with Anki or Migaku.
+analysis, simple Migaku-filtered word-list priority mining, and contextual
+recommendations. Use it to present evidence for user decisions. It does not
+replace language judgment, choose cards autonomously, or sync with Anki or
+Migaku.
 
 ## Data And Privacy
 
@@ -72,6 +73,25 @@ python -m japanese_frequency import-known C:\local\imports\migaku_known_words_DA
 Inspect returned `filename`, `source_row_count`, `entry_count`, `sha256`, and
 `imported_at` before claiming refresh success.
 
+## Simple Unknown-Word Priority Workflow
+
+When user provides spelling-only word list and wants current Migaku-known words
+removed, use `mine-file`. This is preferred over advanced media scoring for that
+request:
+
+```console
+python -m japanese_frequency mine-file words_to_mine.txt
+```
+
+This writes sibling `words_to_mine_priority.txt`, one normalized spelling per
+line, highest corpus commonness first. Use `--report` for diagnostic CSV and
+`--limit` for top N. Workflow requires imported JPDB and Migaku snapshots;
+BCCWJ is optional. JPDB has 70% default weight and BCCWJ has 30% when installed.
+It is spelling-level, removes Migaku matches completely, keeps corpus-absent
+unknowns at bottom, uses no network, and does not mutate SQLite state. It does
+not use Anki, `user_words`, encounters, media occurrences, contextual flags, or
+advanced `mine`/`review`/`skip` scoring.
+
 ## Import Media
 
 Use stable, descriptive source keys such as `series-name-s01` or
@@ -130,6 +150,9 @@ Exact mining domain API signatures exported from `japanese_frequency`:
 - `analyze_media(source_key, *, limit=None, db_path=None) -> dict`
 - `export_media_analysis_csv(analysis, output_path) -> dict`
 - `recommend_media_word(source_key, word, reading=None, *, failed_recall=False, successful_inference=False, transparent_composition=False, personally_useful=False, db_path=None) -> dict`
+- `prioritize_unknown_word_file(path, *, limit=None, db_path=None) -> dict`
+- `export_priority_words_txt(analysis, output_path, *, overwrite=False) -> dict`
+- `export_priority_words_csv(analysis, output_path, *, overwrite=False) -> dict`
 
 `now` is a deterministic timestamp injection point intended for tests. Normal
 callers omit it. `connection` permits a caller-owned database connection;
@@ -141,6 +164,7 @@ Exact mining agent wrapper signatures in `japanese_frequency.tools`:
 - `import_japanese_media_vocabulary(path, source_key, display_name=None, *, db_path=None)`
 - `analyze_japanese_media(source_key, *, limit=None, db_path=None)`
 - `recommend_japanese_media_word(source_key, word, reading=None, *, failed_recall=False, successful_inference=False, transparent_composition=False, personally_useful=False, db_path=None)`
+- `prioritize_japanese_word_file(path, *, limit=None, db_path=None)`
 
 Exact stable lookup/state wrapper signatures in `japanese_frequency.tools`:
 
@@ -165,12 +189,15 @@ python -m japanese_frequency [--db DB_PATH] import-known PATH
 python -m japanese_frequency [--db DB_PATH] import-media PATH --source-key SOURCE_KEY [--name DISPLAY_NAME]
 python -m japanese_frequency [--db DB_PATH] analyze-media SOURCE_KEY [--limit LIMIT] [--output PATH]
 python -m japanese_frequency [--db DB_PATH] recommend-media SOURCE_KEY WORD [READING] [--failed-recall {true,false}] [--successful-inference {true,false}] [--transparent-composition {true,false}] [--personally-useful {true,false}]
+python -m japanese_frequency [--db DB_PATH] mine-file PATH [--output PATH] [--report PATH] [--limit LIMIT] [--overwrite]
 ```
 
 `LIMIT` must be nonnegative. `known` and `anki` default `--value` to `true`.
 Recommendation context flags default to `false`. `analyze-media --output PATH`
 writes UTF-8-with-BOM CSV atomically and prints source, summary, and report
-metadata instead of candidate rows.
+metadata instead of candidate rows. `mine-file` writes plain UTF-8 TXT by
+default, refuses existing outputs without `--overwrite`, and prints compact
+summary metadata instead of candidate rows.
 
 ## Envelope Contract
 
@@ -239,21 +266,26 @@ Never use frequency as the sole decision. Consider occurrences, media rank,
 known spelling, exact identity state, Anki state, encounters, context, and user
 goals. Preserve raw `score_components`, `reasons`, media evidence, personal
 evidence, and source metadata when summarizing. Recommendation output retains
-default and contextual score/tier separately.
+default and contextual score/tier separately. `mine-file` is separate:
+Migaku-known spellings are removed, and remaining spellings use only normalized
+JPDB/BCCWJ commonness. Its 0-100 score is a project ranking heuristic, not an
+official corpus score or probability.
 
 ## Mutation Authorization
 
 Never mark known, unknown, or Anki without explicit user instruction or explicit
 evidence authorized by user. Imports and refreshes also require user-selected
-local source and target database. Analysis and recommendation are read-only;
-CSV export writes only requested report. Do not infer mutations from score,
-tier, failed recall, spelling membership, or frequency.
+local source and target database. Analysis, recommendation, and `mine-file` are
+read-only; CSV/TXT export writes only requested report/output files. Do not
+infer mutations from score, tier, failed recall, spelling membership, or
+frequency.
 
 ## Failures, Backup, And Tests
 
 Treat `invalid_input`, `source_format_error`, `source_not_found`, `media_not_found`,
-`ambiguous_reading`, `database_busy`, and `database_error` as recoverable typed
-failures. Do not expose raw database details. On ambiguity, present safe matches.
+`ambiguous_reading`, `migaku_snapshot_missing`, `frequency_source_missing`,
+`database_busy`, and `database_error` as recoverable typed failures. Do not
+expose raw database details. On ambiguity, present safe matches.
 On lock failure, stop competing writers and retry; do not delete database.
 
 Imports stage and validate snapshots before atomic publication. Failed imports

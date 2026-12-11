@@ -39,3 +39,8 @@ CONTEXT_SCORE = {
     "successful_inference": -2,
     "transparent_composition": -2,
 }
+
+CORPUS_PRIORITY_WEIGHTS = {
+    "jpdb": 0.70,
+    "bccwj_luw": 0.30,
+}

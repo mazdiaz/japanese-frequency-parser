@@ -8,11 +8,17 @@ from japanese_frequency.mining import (
     export_media_analysis_csv,
     recommend_media_word,
 )
+from japanese_frequency.priority import (
+    export_priority_words_csv,
+    export_priority_words_txt,
+    prioritize_unknown_word_file,
+)
 from japanese_frequency.tools import (
     analyze_japanese_media,
     import_japanese_media_vocabulary,
     import_migaku_known_vocabulary,
     recommend_japanese_media_word,
+    prioritize_japanese_word_file,
 )
 from japanese_frequency.user_words import (
     get_word_profile,
@@ -27,6 +33,8 @@ __all__ = [
     "analyze_media",
     "classify_jpdb_rank",
     "export_media_analysis_csv",
+    "export_priority_words_csv",
+    "export_priority_words_txt",
     "get_known_spelling",
     "get_media_source",
     "get_word_profile",
@@ -39,5 +47,7 @@ __all__ = [
     "record_encounter",
     "recommend_japanese_media_word",
     "recommend_media_word",
+    "prioritize_japanese_word_file",
+    "prioritize_unknown_word_file",
     "set_in_anki",
 ]

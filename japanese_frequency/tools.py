@@ -6,6 +6,7 @@ from japanese_frequency.knowledge import import_migaku_known_words
 from japanese_frequency.lookup import lookup_frequency
 from japanese_frequency.media import import_media_vocabulary
 from japanese_frequency.mining import analyze_media, recommend_media_word
+from japanese_frequency.priority import prioritize_unknown_word_file
 from japanese_frequency.user_words import (
     get_word_profile,
     mark_known,
@@ -98,5 +99,14 @@ def recommend_japanese_media_word(
         successful_inference=successful_inference,
         transparent_composition=transparent_composition,
         personally_useful=personally_useful,
+        db_path=db_path,
+    )
+
+
+def prioritize_japanese_word_file(path, *, limit=None, db_path=None):
+    return _tool_call(
+        prioritize_unknown_word_file,
+        path,
+        limit=limit,
         db_path=db_path,
     )

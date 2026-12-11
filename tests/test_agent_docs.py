@@ -8,6 +8,8 @@ from japanese_frequency import (
     analyze_media,
     classify_jpdb_rank,
     export_media_analysis_csv,
+    export_priority_words_csv,
+    export_priority_words_txt,
     get_known_spelling,
     get_media_source,
     get_word_profile,
@@ -15,6 +17,7 @@ from japanese_frequency import (
     import_migaku_known_words,
     lookup_frequency,
     mark_known,
+    prioritize_unknown_word_file,
     record_encounter,
     recommend_media_word,
     set_in_anki,
@@ -26,6 +29,7 @@ from japanese_frequency.tools import (
     import_migaku_known_vocabulary,
     lookup_japanese_frequency,
     mark_japanese_word_known,
+    prioritize_japanese_word_file,
     recommend_japanese_media_word,
     record_japanese_encounter,
     set_japanese_word_anki_status,
@@ -60,6 +64,10 @@ class AgentDocumentationTests(unittest.TestCase):
             record_encounter,
             mark_known,
             set_in_anki,
+            prioritize_unknown_word_file,
+            export_priority_words_txt,
+            export_priority_words_csv,
+            prioritize_japanese_word_file,
             lookup_japanese_frequency,
             get_japanese_word_profile,
             record_japanese_encounter,
@@ -97,6 +105,7 @@ class AgentDocumentationTests(unittest.TestCase):
             "python -m japanese_frequency [--db DB_PATH] import-media PATH --source-key SOURCE_KEY [--name DISPLAY_NAME]",
             "python -m japanese_frequency [--db DB_PATH] analyze-media SOURCE_KEY [--limit LIMIT] [--output PATH]",
             "python -m japanese_frequency [--db DB_PATH] recommend-media SOURCE_KEY WORD [READING] [--failed-recall {true,false}] [--successful-inference {true,false}] [--transparent-composition {true,false}] [--personally-useful {true,false}]",
+            "python -m japanese_frequency [--db DB_PATH] mine-file PATH [--output PATH] [--report PATH] [--limit LIMIT] [--overwrite]",
         )
         for command in commands:
             with self.subTest(command=command):

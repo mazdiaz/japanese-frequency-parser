@@ -30,6 +30,14 @@ class SourceFormatError(JapaneseFrequencyError):
     code = "source_format_error"
 
 
+class MigakuSnapshotMissingError(JapaneseFrequencyError):
+    code = "migaku_snapshot_missing"
+
+
+class FrequencySourceMissingError(JapaneseFrequencyError):
+    code = "frequency_source_missing"
+
+
 class DownloadError(JapaneseFrequencyError):
     code = "download_error"
 

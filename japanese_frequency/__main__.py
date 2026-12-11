@@ -1,10 +1,12 @@
 import argparse
 import json
+import os
 import sqlite3
 import sys
+from pathlib import Path
 
 from japanese_frequency.database import _database_error
-from japanese_frequency.errors import JapaneseFrequencyError
+from japanese_frequency.errors import JapaneseFrequencyError, SourceFormatError
 from japanese_frequency.knowledge import import_migaku_known_words
 from japanese_frequency.lookup import lookup_frequency
 from japanese_frequency.media import import_media_vocabulary
@@ -12,6 +14,11 @@ from japanese_frequency.mining import (
     analyze_media,
     export_media_analysis_csv,
     recommend_media_word,
+)
+from japanese_frequency.priority import (
+    export_priority_words_csv,
+    export_priority_words_txt,
+    prioritize_unknown_word_file,
 )
 from japanese_frequency.user_words import (
     get_word_profile,
@@ -87,6 +94,13 @@ def _parser():
     analyze.add_argument("--limit", type=int)
     analyze.add_argument("--output")
 
+    mine_file = subparsers.add_parser("mine-file")
+    mine_file.add_argument("path")
+    mine_file.add_argument("--output")
+    mine_file.add_argument("--report")
+    mine_file.add_argument("--limit", type=int)
+    mine_file.add_argument("--overwrite", action="store_true")
+
     recommend = subparsers.add_parser("recommend-media")
     recommend.add_argument("source_key")
     _add_word_arguments(recommend)
@@ -150,6 +164,46 @@ def _run(arguments):
             "summary": analysis["summary"],
             "report": report,
         }
+    if arguments.command == "mine-file":
+        analysis = prioritize_unknown_word_file(
+            arguments.path,
+            limit=arguments.limit,
+            db_path=arguments.db_path,
+        )
+        input_path = Path(arguments.path)
+        output_path = arguments.output or str(
+            input_path.with_name(f"{input_path.stem}_priority.txt")
+        )
+        report_path = arguments.report
+        _check_priority_destinations(
+            (output_path, report_path), overwrite=arguments.overwrite
+        )
+        output = export_priority_words_txt(
+            analysis, output_path, overwrite=arguments.overwrite
+        )
+        report = (
+            export_priority_words_csv(
+                analysis, report_path, overwrite=arguments.overwrite
+            )
+            if report_path is not None
+            else None
+        )
+        summary = analysis["summary"]
+        return {
+            "input_path": str(input_path),
+            "output_path": output["output_path"],
+            "report_path": None if report is None else report["output_path"],
+            "source_rows": summary["source_rows"],
+            "unique_words": summary["unique_words"],
+            "migaku_known_filtered": summary["migaku_known_filtered"],
+            "unknown_candidates": summary["unknown_candidates"],
+            "written_words": output["word_count"],
+            "corpus_absent": summary["corpus_absent"],
+            "frequency_sources": {
+                "jpdb": summary["jpdb_available"],
+                "bccwj": summary["bccwj_available"],
+            },
+        }
     return recommend_media_word(
         arguments.source_key,
         arguments.word,
@@ -160,6 +214,22 @@ def _run(arguments):
         personally_useful=arguments.personally_useful,
         db_path=arguments.db_path,
     )
+
+
+def _check_priority_destinations(paths, *, overwrite):
+    seen = set()
+    for path in paths:
+        if path is None:
+            continue
+        destination = Path(path)
+        identity = os.path.normcase(str(destination.resolve()))
+        if identity in seen:
+            raise SourceFormatError("priority output and report paths must differ")
+        seen.add(identity)
+        if destination.exists() and not overwrite:
+            raise SourceFormatError(
+                f"output file already exists: {path}; pass --overwrite"
+            )
 
 
 def main(argv=None):
